@@ -11,12 +11,14 @@ use Beziworld\InPost\Data\ShipmentRequest;
 use Beziworld\InPost\Data\Tracking;
 use Beziworld\InPost\Exceptions\ApiException;
 use Beziworld\InPost\Exceptions\InvalidConfiguration;
+use Beziworld\InPost\Support\HttpLogger;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
 
 /**
  * Client of the InPost ShipX API.
@@ -31,6 +33,7 @@ class InPostClient
     public function __construct(
         private readonly HttpFactory $http,
         private readonly InPostConfig $config,
+        private readonly ?LoggerInterface $logger = null,
     ) {}
 
     public function config(): InPostConfig
@@ -100,7 +103,7 @@ class InPostClient
             'format' => strtolower(self::labelFormat($format)),
             'type' => $type,
             'shipment_ids' => $shipmentIds,
-        ])->body();
+        ], retry: true)->body();
     }
 
     /**
@@ -215,10 +218,16 @@ class InPostClient
      * @param array<string, mixed> $query
      * @param array<string, mixed>|null $json
      */
-    private function send(string $method, string $path, array $query = [], ?array $json = null, bool $authenticated = true): Response
+    private function send(string $method, string $path, array $query = [], ?array $json = null, bool $authenticated = true, bool $retry = false): Response
     {
         $request = $this->request($authenticated);
         $options = [];
+
+        // Reads and label downloads of existing shipments are safe to repeat. Creating shipments and
+        // dispatch orders or cancelling has no idempotency key in ShipX, so those requests are sent once.
+        if ($method === 'GET' || $retry) {
+            $request = $this->config->retryPolicy()->apply($request);
+        }
 
         if ($query !== []) {
             $options['query'] = $query;
@@ -254,6 +263,10 @@ class InPostClient
 
         if ($authenticated) {
             $request->withToken($this->config->token ?? throw InvalidConfiguration::missing('token', 'INPOST_TOKEN'));
+        }
+
+        if ($this->logger !== null) {
+            $request->withMiddleware(HttpLogger::middleware($this->logger, 'InPost'));
         }
 
         return $request;

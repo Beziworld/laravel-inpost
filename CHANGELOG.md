@@ -9,4 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `InPost::fake()` with `assertSent()`, `assertNotSent()`, `assertSentCount()`, `assertNothingSent()`,
+  `assertShipmentCreated()`, `assertLabelRequested()` and `assertPickupOrdered()` for application tests.
+- Retries of connection errors, HTTP 429 and 5xx responses of read requests with an exponential delay
+  (`inpost.retry`); creating shipments and dispatch orders is never retried.
+- Optional request logging to a log channel without bodies or credentials (`inpost.log.channel`).
+- `inpost:ping` command and an InPost section in `php artisan about`.
+
+## [1.0.0] - 2026-11-04
+
+### Added
+
 - Initial release.

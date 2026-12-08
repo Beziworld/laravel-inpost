@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beziworld\InPost;
 
+use Beziworld\InPost\Support\RetryPolicy;
+
 /**
  * Immutable view of the "inpost" configuration file.
  *
@@ -23,6 +25,9 @@ final readonly class InPostConfig
         public bool $sandbox = true,
         public int $timeout = 20,
         public ?string $geowidgetToken = null,
+        public int $retryAttempts = 3,
+        public int $retrySleep = 200,
+        public ?string $logChannel = null,
     ) {}
 
     /**
@@ -36,12 +41,25 @@ final readonly class InPostConfig
             sandbox: (bool) ($config['sandbox'] ?? true),
             timeout: is_numeric($config['timeout'] ?? null) && (int) $config['timeout'] > 0 ? (int) $config['timeout'] : 20,
             geowidgetToken: self::string($config['geowidget_token'] ?? null),
+            retryAttempts: self::positiveInt(data_get($config, 'retry.attempts'), 3),
+            retrySleep: self::positiveInt(data_get($config, 'retry.sleep'), 200),
+            logChannel: self::string(data_get($config, 'log.channel')),
         );
     }
 
     public function apiUrl(): string
     {
         return $this->sandbox ? self::SANDBOX_URL : self::PRODUCTION_URL;
+    }
+
+    public function retryPolicy(): RetryPolicy
+    {
+        return new RetryPolicy($this->retryAttempts, $this->retrySleep);
+    }
+
+    private static function positiveInt(mixed $value, int $default): int
+    {
+        return is_numeric($value) && (int) $value >= 1 ? (int) $value : $default;
     }
 
     private static function string(mixed $value): ?string

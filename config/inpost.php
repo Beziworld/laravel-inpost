@@ -24,6 +24,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Retries and logging
+    |--------------------------------------------------------------------------
+    |
+    | Connection errors, HTTP 429 and 5xx responses of read requests (shipment
+    | details, labels, tracking, points, statuses) are retried with an
+    | exponential delay (attempts is the total number of tries, 1 disables
+    | retrying). Creating shipments and dispatch orders is never retried,
+    | because ShipX offers no idempotency key and a retry could duplicate them.
+    |
+    | Set a log channel to record the method, URL, status and duration of
+    | every request. Bodies, headers and credentials are never logged.
+    |
+    */
+
+    'retry' => [
+        'attempts' => (int) env('INPOST_RETRY_ATTEMPTS', 3),
+        'sleep' => (int) env('INPOST_RETRY_SLEEP', 200),
+    ],
+
+    'log' => [
+        'channel' => env('INPOST_LOG_CHANNEL'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Geowidget
     |--------------------------------------------------------------------------
     |

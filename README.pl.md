@@ -65,6 +65,36 @@ Zarejestruj `https://twoja-aplikacja.pl/inpost/webhook` w Managerze Paczek. Paki
 przyjmuje POST tylko z sieci InPost (91.216.25.0/24) i wysyła event `ShipmentStatusChanged`. Webhooki ShipX nie są
 podpisane, więc ważne zmiany potwierdzaj przez `InPost::shipment($id)`.
 
+## Testy w aplikacji
+
+`InPost::fake()` podmienia odpowiedzi ShipX na przygotowane, więc w testach działa prawdziwy klient i obiekty danych,
+bez połączenia z siecią. Asercje widzą tylko zapytania wysłane do ShipX (sandbox i produkcja).
+
+```php
+use Beziworld\InPost\Facades\InPost;
+
+InPost::fake();                                                          // przesyłka, etykieta, status "delivered", punkty
+InPost::fake(['/v1/tracking/*' => ['tracking_number' => '620', 'status' => 'ready_to_pickup']]);  // nadpisanie endpointu
+
+InPost::assertShipmentCreated(fn (array $body) => $body['custom_attributes']['target_point'] === 'KRA010');
+InPost::assertLabelRequested(49);
+InPost::assertPickupOrdered();
+InPost::assertSentCount(3);
+InPost::assertNothingSent();
+```
+
+## Niezawodność i diagnostyka
+
+- **Ponawianie:** błędy połączenia, HTTP 429 i 5xx zapytań odczytu (szczegóły przesyłki, etykiety, śledzenie, punkty,
+  statusy) są ponawiane z rosnącym opóźnieniem (`INPOST_RETRY_ATTEMPTS=3`, `INPOST_RETRY_SLEEP=200` ms, `1` wyłącza).
+  Tworzenie przesyłek i zleceń odbioru oraz anulowanie nigdy nie są ponawiane, bo ShipX nie ma klucza idempotencji
+  i ponowienie mogłoby utworzyć duplikat.
+- **Logi:** `INPOST_LOG_CHANNEL` wskazuje kanał logów, do którego trafia metoda, URL, status i czas każdego
+  zapytania. Treść, nagłówki i dane dostępowe nigdy nie są logowane.
+- **Sprawdzenie połączenia:** `php artisan inpost:ping` weryfikuje token i identyfikator organizacji zapytaniem tylko
+  do odczytu.
+- **About:** `php artisan about` pokazuje środowisko, obecność danych dostępowych, trasę webhooka i kanał logów.
+
 ## Autor
 
 Pakiet tworzy i rozwija **Kamil Ćwiertnia**, [beziworld.eu](https://beziworld.eu), [biuro@beziworld.eu](mailto:biuro@beziworld.eu).

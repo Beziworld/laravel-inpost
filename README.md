@@ -130,6 +130,39 @@ Event::listen(function (ShipmentStatusChanged $event) {
 
 Behind a load balancer configure Laravel trusted proxies so that the IP check sees the real sender.
 
+## Testing your application
+
+`InPost::fake()` replaces ShipX responses with canned ones, so the real client and data objects run in your tests
+without network access. Assertions see only requests sent to ShipX (sandbox and production).
+
+```php
+use Beziworld\InPost\Facades\InPost;
+
+InPost::fake();                                                          // shipment, label, tracking "delivered", points
+InPost::fake(['/v1/tracking/*' => ['tracking_number' => '620', 'status' => 'ready_to_pickup']]);  // override any endpoint
+
+$this->post('/orders/1001/ship');
+
+InPost::assertShipmentCreated(fn (array $body) => $body['custom_attributes']['target_point'] === 'KRA010');
+InPost::assertLabelRequested(49);
+InPost::assertPickupOrdered();
+InPost::assertSent(fn (Illuminate\Http\Client\Request $request) => $request->method() === 'GET');
+InPost::assertSentCount(3);
+InPost::assertNothingSent();
+```
+
+## Reliability and diagnostics
+
+- **Retries:** connection errors, HTTP 429 and 5xx responses of read requests (shipment details, labels, tracking,
+  points, statuses) are retried with an exponential delay (`INPOST_RETRY_ATTEMPTS=3`, `INPOST_RETRY_SLEEP=200` ms,
+  `1` disables it). Creating shipments and dispatch orders and cancelling are never retried, because ShipX has no
+  idempotency key and a retry could create a duplicate.
+- **Logging:** set `INPOST_LOG_CHANNEL` to a log channel to record the method, URL, status and duration of every
+  request. Bodies, headers and credentials are never logged.
+- **Health check:** `php artisan inpost:ping` verifies the token and the organization id with a read-only request.
+- **About:** `php artisan about` shows the environment, whether credentials are set, the webhook route and the log
+  channel.
+
 ## Exceptions
 
 `ApiException` (`error()` such as `validation_failed`, `details()` with field errors, `httpStatus()`) and
